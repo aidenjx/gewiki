@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#100f18">
   <title>{{if .Wiki.Name}}{{.Title}} · {{.Wiki.Name}} · Gewiki{{else}}{{.Title}} · Gewiki{{end}}</title>
-  <link rel="stylesheet" href="/static/site.css?v=2">
+  <link rel="stylesheet" href="/static/site.css?v=4">
   <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js" defer></script>
 </head>
 <body data-theme="{{if .Wiki.Theme}}{{.Wiki.Theme}}{{else}}violet{{end}}">
@@ -21,7 +21,7 @@
   <main class="shell" id="main">
     {{if .Catalog}}{{template "catalog-content" .}}{{else if .Article.Slug}}{{template "article-content" .}}{{else}}{{template "index-content" .}}{{end}}
   </main>
-  <footer class="footer"><span class="footer-mark">G</span><span>Tu colección personal de wikis</span><a href="/">Cambiar de wiki</a></footer>
+  <footer class="footer"><a href="/">Cambiar de wiki</a></footer>
 </body>
 </html>
 {{end}}
