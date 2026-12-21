@@ -3,10 +3,13 @@ package main
 import (
 	"bytes"
 	"embed"
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"io/fs"
+	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -40,8 +43,34 @@ type Article struct {
 	searchText    string
 }
 
+type Wiki struct {
+	Slug        string
+	Name        string
+	Description string
+	Theme       string
+	Articles    []Article
+	byKey       map[string]Article
+}
+
+type wikiConfig struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Theme       string `json:"theme"`
+}
+
+type wikiOption struct {
+	Slug         string
+	Name         string
+	Description  string
+	Theme        string
+	ArticleCount int
+}
+
 type pageData struct {
 	Title      string
+	Catalog    bool
+	Wiki       Wiki
+	Wikis      []wikiOption
 	Query      string
 	Category   string
 	Categories []categoryOption
@@ -55,9 +84,68 @@ type categoryOption struct {
 }
 
 type Server struct {
-	articles  []Article
-	byKey     map[string]Article
+	wikis     []Wiki
+	bySlug    map[string]*Wiki
 	templates *template.Template
+}
+
+var validThemes = map[string]bool{
+	"violet": true,
+	"ember":  true,
+	"ocean":  true,
+	"forest": true,
+}
+
+func LoadWikis(root string) ([]Wiki, error) {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil, fmt.Errorf("list wikis in %s: %w", root, err)
+	}
+
+	var wikis []Wiki
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		slug := entry.Name()
+		if !validSlug.MatchString(slug) {
+			return nil, fmt.Errorf("%s: wiki directory must be a lowercase slug", filepath.Join(root, slug))
+		}
+		dir := filepath.Join(root, slug)
+		configBytes, err := os.ReadFile(filepath.Join(dir, "wiki.json"))
+		if err != nil {
+			return nil, fmt.Errorf("%s: read wiki metadata: %w", dir, err)
+		}
+		var config wikiConfig
+		if err := json.Unmarshal(configBytes, &config); err != nil {
+			return nil, fmt.Errorf("%s: parse wiki metadata: %w", dir, err)
+		}
+		if strings.TrimSpace(config.Name) == "" || strings.TrimSpace(config.Description) == "" {
+			return nil, fmt.Errorf("%s: wiki name and description are required", dir)
+		}
+		if !validThemes[config.Theme] {
+			return nil, fmt.Errorf("%s: unsupported theme %q", dir, config.Theme)
+		}
+		articles, err := LoadArticles(dir)
+		if err != nil {
+			return nil, err
+		}
+		if len(articles) == 0 {
+			return nil, fmt.Errorf("%s: wiki must contain at least one article", dir)
+		}
+		wikis = append(wikis, Wiki{
+			Slug: slug, Name: strings.TrimSpace(config.Name),
+			Description: strings.TrimSpace(config.Description), Theme: config.Theme,
+			Articles: articles,
+		})
+	}
+	if len(wikis) == 0 {
+		return nil, fmt.Errorf("%s: no wikis found", root)
+	}
+	sort.Slice(wikis, func(i, j int) bool {
+		return strings.ToLower(wikis[i].Name) < strings.ToLower(wikis[j].Name)
+	})
+	return wikis, nil
 }
 
 func LoadArticles(root string) ([]Article, error) {
@@ -121,16 +209,23 @@ func LoadArticles(root string) ([]Article, error) {
 	return articles, nil
 }
 
-func NewServer(articles []Article) *Server {
-	funcs := template.FuncMap{"articleURL": func(a Article) string {
-		return "/articulos/" + a.Category + "/" + a.Slug
-	}}
-	t := template.Must(template.New("").Funcs(funcs).ParseFS(assets, "web/templates/*.html"))
-	return &Server{
-		articles:  articles,
-		byKey:     indexArticles(articles),
-		templates: t,
+func NewServer(wikis []Wiki) *Server {
+	funcs := template.FuncMap{
+		"wikiURL": func(slug string) string {
+			return "/?wiki=" + url.QueryEscape(slug)
+		},
+		"articleURL": func(wikiSlug string, a Article) string {
+			return "/articulos/" + a.Category + "/" + a.Slug + "?wiki=" + url.QueryEscape(wikiSlug)
+		},
 	}
+	t := template.Must(template.New("").Funcs(funcs).ParseFS(assets, "web/templates/*.html"))
+	server := &Server{wikis: wikis, bySlug: make(map[string]*Wiki, len(wikis)), templates: t}
+	for i := range server.wikis {
+		wiki := &server.wikis[i]
+		wiki.byKey = indexArticles(wiki.Articles)
+		server.bySlug[wiki.Slug] = wiki
+	}
+	return server
 }
 
 func indexArticles(articles []Article) map[string]Article {
@@ -192,6 +287,15 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "método no permitido", http.StatusMethodNotAllowed)
 		return
 	}
+	wiki, ok := s.wikiFor(r, r.URL.Path != "/")
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	if wiki == nil {
+		s.render(w, "catalog", pageData{Title: "Mis wikis", Catalog: true, Wikis: s.wikiOptions()})
+		return
+	}
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
 	category := r.URL.Query().Get("categoria")
 	if category != "" {
@@ -200,8 +304,8 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	matches := make([]Article, 0, len(s.articles))
-	for _, article := range s.articles {
+	matches := make([]Article, 0, len(wiki.Articles))
+	for _, article := range wiki.Articles {
 		if category != "" && article.Category != category {
 			continue
 		}
@@ -210,7 +314,10 @@ func (s *Server) list(w http.ResponseWriter, r *http.Request) {
 		}
 		matches = append(matches, article)
 	}
-	data := pageData{Title: "Biblioteca", Query: query, Category: category, Categories: categories(), Articles: matches}
+	data := pageData{
+		Title: "Biblioteca", Wiki: *wiki, Wikis: s.wikiOptions(),
+		Query: query, Category: category, Categories: categories(), Articles: matches,
+	}
 	if r.URL.Path == "/buscar" && r.Header.Get("HX-Request") == "true" {
 		s.render(w, "cards", data)
 		return
@@ -223,17 +330,48 @@ func (s *Server) article(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "método no permitido", http.StatusMethodNotAllowed)
 		return
 	}
+	wiki, ok := s.wikiFor(r, true)
+	if !ok || wiki == nil {
+		http.NotFound(w, r)
+		return
+	}
 	key := strings.TrimPrefix(r.URL.Path, "/articulos/")
 	if strings.Contains(key, "..") || strings.Contains(key, "\\") {
 		http.NotFound(w, r)
 		return
 	}
-	article, ok := s.byKey[key]
+	article, ok := wiki.byKey[key]
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	s.render(w, "article", pageData{Title: article.Title, Categories: categories(), Article: article})
+	s.render(w, "article", pageData{
+		Title: article.Title, Wiki: *wiki, Wikis: s.wikiOptions(),
+		Categories: categories(), Article: article,
+	})
+}
+
+func (s *Server) wikiFor(r *http.Request, defaultToFirst bool) (*Wiki, bool) {
+	slug := r.URL.Query().Get("wiki")
+	if slug == "" {
+		if defaultToFirst && len(s.wikis) > 0 {
+			return &s.wikis[0], true
+		}
+		return nil, true
+	}
+	wiki, ok := s.bySlug[slug]
+	return wiki, ok
+}
+
+func (s *Server) wikiOptions() []wikiOption {
+	options := make([]wikiOption, 0, len(s.wikis))
+	for _, wiki := range s.wikis {
+		options = append(options, wikiOption{
+			Slug: wiki.Slug, Name: wiki.Name, Description: wiki.Description,
+			Theme: wiki.Theme, ArticleCount: len(wiki.Articles),
+		})
+	}
+	return options
 }
 
 func (s *Server) serveCSS(w http.ResponseWriter, r *http.Request) {
@@ -247,13 +385,14 @@ func (s *Server) serveCSS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/css; charset=utf-8")
-	w.Header().Set("Cache-Control", "public, max-age=3600")
+	w.Header().Set("Cache-Control", "no-cache")
 	_, _ = w.Write(css)
 }
 
 func (s *Server) render(w http.ResponseWriter, name string, data pageData) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if err := s.templates.ExecuteTemplate(w, name, data); err != nil {
+		log.Printf("render %s: %v", name, err)
 		http.Error(w, "no se pudo renderizar la página", http.StatusInternalServerError)
 	}
 }

@@ -1,7 +1,7 @@
 {{define "article"}}{{template "layout" .}}{{end}}
 {{define "article-content"}}
 <article class="article-shell">
-  <a class="back-link" href="/">← Volver a la biblioteca</a>
+  <a class="back-link" href="{{wikiURL .Wiki.Slug}}">← Volver a {{.Wiki.Name}}</a>
   <header class="article-header">
     <span class="tag">{{.Article.CategoryLabel}}</span>
     <h1>{{.Article.Title}}</h1>

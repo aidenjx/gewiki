@@ -37,7 +37,7 @@ func TestLoadArticlesAndRejectUnsafeMarkdown(t *testing.T) {
 	}
 
 	response := httptest.NewRecorder()
-	NewServer(articles).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/articulos/guias/inicio", nil))
+	testServer(articles).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/articulos/guias/inicio", nil))
 	if response.Code != http.StatusOK || strings.Count(response.Body.String(), "<h1>Inicio</h1>") != 1 {
 		t.Fatalf("article should render one title, got %d: %s", response.Code, response.Body.String())
 	}
@@ -47,7 +47,7 @@ func TestLoadArticlesAndRejectUnsafeMarkdown(t *testing.T) {
 }
 
 func TestSearchSupportsGETAndHTMXPartial(t *testing.T) {
-	server := NewServer([]Article{
+	server := testServer([]Article{
 		{Category: "fantasmas", CategoryLabel: "Fantasmas", Slug: "espiritu", Title: "Espíritu", Summary: "Prueba", searchText: "espíritu prueba"},
 		{Category: "equipo", CategoryLabel: "Equipo", Slug: "emf", Title: "Lector EMF", Summary: "Equipo", searchText: "lector emf equipo"},
 	})
@@ -74,7 +74,7 @@ func TestSearchSupportsGETAndHTMXPartial(t *testing.T) {
 }
 
 func TestInvalidCategoryAndUnknownArticle(t *testing.T) {
-	server := NewServer(nil)
+	server := testServer(nil)
 	for _, target := range []struct {
 		path string
 		want int
@@ -94,7 +94,7 @@ func TestInvalidCategoryAndUnknownArticle(t *testing.T) {
 }
 
 func TestGhostRosterHasAllTypesListedAtResearchDate(t *testing.T) {
-	content, err := os.ReadFile(filepath.Join("content", "fantasmas", "roster.md"))
+	content, err := os.ReadFile(filepath.Join("content", "wikis", "phasmophobia", "fantasmas", "roster.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,13 +110,68 @@ func TestGhostRosterHasAllTypesListedAtResearchDate(t *testing.T) {
 }
 
 func TestSearchDoesNotIndexCitationLists(t *testing.T) {
-	articles, err := LoadArticles("content")
+	articles, err := LoadArticles(filepath.Join("content", "wikis", "phasmophobia"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	response := httptest.NewRecorder()
-	NewServer(articles).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/buscar?q=kineticgames.co.uk", nil))
+	testServer(articles).ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/buscar?q=kineticgames.co.uk", nil))
 	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "No hay resultados") {
 		t.Fatalf("source URLs should not pollute search results: %s", response.Body.String())
+	}
+}
+
+func TestWikiCatalogAndSelection(t *testing.T) {
+	root := t.TempDir()
+	writeTestWiki(t, root, "fantasmas", "Fantasmas", "violet", "guias", "banshee", "# Banshee\n\nUna guía.")
+	writeTestWiki(t, root, "plantas", "Plantas", "forest", "guias", "helecho", "# Helecho\n\nUna planta.")
+
+	wikis, err := LoadWikis(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := NewServer(wikis)
+
+	response := httptest.NewRecorder()
+	server.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/", nil))
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Fantasmas") || !strings.Contains(response.Body.String(), "Plantas") {
+		t.Fatalf("catalog should list all wikis, got %d: %s", response.Code, response.Body.String())
+	}
+
+	response = httptest.NewRecorder()
+	server.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?wiki=plantas", nil))
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), "Helecho") || strings.Contains(response.Body.String(), "Banshee") {
+		t.Fatalf("wiki selection should isolate articles, got %d: %s", response.Code, response.Body.String())
+	}
+	if !strings.Contains(response.Body.String(), `name="wiki" value="plantas"`) || !strings.Contains(response.Body.String(), "/articulos/guias/helecho?wiki=plantas") {
+		t.Fatal("search and article links should preserve the selected wiki")
+	}
+
+	response = httptest.NewRecorder()
+	server.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/?wiki=no-existe", nil))
+	if response.Code != http.StatusNotFound {
+		t.Fatalf("unknown wiki should return 404, got %d", response.Code)
+	}
+}
+
+func testServer(articles []Article) *Server {
+	return NewServer([]Wiki{{
+		Slug: "phasmophobia", Name: "Phasmophobia", Description: "Wiki de prueba.",
+		Theme: "violet", Articles: articles,
+	}})
+}
+
+func writeTestWiki(t *testing.T, root, slug, name, theme, category, articleSlug, article string) {
+	t.Helper()
+	dir := filepath.Join(root, slug)
+	if err := os.MkdirAll(filepath.Join(dir, category), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	config := `{"name":"` + name + `","description":"Descripción de prueba","theme":"` + theme + `"}`
+	if err := os.WriteFile(filepath.Join(dir, "wiki.json"), []byte(config), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, category, articleSlug+".md"), []byte(article), 0o600); err != nil {
+		t.Fatal(err)
 	}
 }

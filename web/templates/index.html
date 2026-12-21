@@ -1,17 +1,45 @@
+{{define "catalog"}}{{template "layout" .}}{{end}}
 {{define "index"}}{{template "layout" .}}{{end}}
+{{define "catalog-content"}}
+<section class="catalog-hero">
+  <p class="eyebrow"><span class="eyebrow-dot"></span> TU ESPACIO PERSONAL</p>
+  <h1>Un lugar para cada<br><span>universo que exploras.</span></h1>
+  <p>Elige una wiki y sumérgete en sus guías, notas y descubrimientos.</p>
+</section>
+<section class="catalog" aria-labelledby="catalog-title">
+  <div class="section-heading">
+    <div><p class="eyebrow">BIBLIOTECA PRIVADA</p><h2 id="catalog-title">Mis wikis</h2></div>
+    <span class="count">{{len .Wikis}} {{if eq (len .Wikis) 1}}wiki{{else}}wikis{{end}}</span>
+  </div>
+  <div class="wiki-grid">
+    {{range .Wikis}}
+    <a class="wiki-card" data-theme="{{.Theme}}" href="{{wikiURL .Slug}}">
+      <span class="wiki-glyph" aria-hidden="true">✦</span>
+      <span class="wiki-count">{{.ArticleCount}} artículos</span>
+      <h3>{{.Name}}</h3>
+      <p>{{.Description}}</p>
+      <span class="wiki-open">Entrar en la wiki <span aria-hidden="true">↗</span></span>
+    </a>
+    {{end}}
+  </div>
+</section>
+{{end}}
 {{define "index-content"}}
 <section class="hero">
-  <p class="eyebrow">WIKI DE PHASMOPHOBIA</p>
-  <h1>Aprende a investigar<br><span>sin perderte en la oscuridad.</span></h1>
-  <p class="hero-copy">Una guía clara para reconocer pruebas, elegir equipo y distinguir fantasmas. Empieza por el recorrido básico y consulta el diario durante cada contrato.</p>
-  <a class="button button-primary" href="/articulos/guias/empezar">Comenzar la primera investigación <span aria-hidden="true">→</span></a>
+  <div class="hero-orb" aria-hidden="true"></div>
+  <p class="eyebrow"><span class="eyebrow-dot"></span> WIKI PERSONAL <span class="eyebrow-separator">/</span> {{.Wiki.Name}}</p>
+  <h1>Explora cada detalle<br><span>a tu manera.</span></h1>
+  <p class="hero-copy">{{.Wiki.Description}}</p>
+  <a class="button button-primary" href="#biblioteca">Explorar la biblioteca <span aria-hidden="true">↓</span></a>
+  <a class="hero-switch" href="/">Cambiar de wiki <span aria-hidden="true">↗</span></a>
 </section>
-<section class="library" aria-labelledby="library-title">
+<section class="library" id="biblioteca" aria-labelledby="library-title">
   <div class="section-heading">
-    <div><p class="eyebrow">BASE DE CONOCIMIENTO</p><h2 id="library-title">Biblioteca</h2></div>
+    <div><p class="eyebrow">BASE DE CONOCIMIENTO</p><h2 id="library-title">{{.Wiki.Name}}</h2></div>
     <span class="count">{{len .Articles}} artículos</span>
   </div>
   <form class="filters" action="/buscar" method="get" hx-get="/buscar" hx-trigger="keyup changed delay:250ms from:input, change" hx-target="#resultados" hx-replace-url="true">
+    <input type="hidden" name="wiki" value="{{.Wiki.Slug}}">
     <label class="search-field"><span class="sr-only">Buscar en la biblioteca</span><span class="search-icon" aria-hidden="true">⌕</span><input type="search" name="q" value="{{.Query}}" placeholder="Busca un fantasma, prueba u objeto…"></label>
     <label class="select-field"><span class="sr-only">Filtrar por categoría</span><select name="categoria"><option value="">Todas las categorías</option>{{range .Categories}}<option value="{{.Value}}" {{if eq $.Category .Value}}selected{{end}}>{{.Label}}</option>{{end}}</select></label>
     <button class="button button-muted" type="submit">Buscar</button>
@@ -22,7 +50,7 @@
 {{define "cards"}}
 <div class="card-grid">
   {{range .Articles}}
-  <a class="article-card" href="{{articleURL .}}">
+  <a class="article-card" href="{{articleURL $.Wiki.Slug .}}">
     <span class="tag">{{.CategoryLabel}}</span>
     <h3>{{.Title}}</h3>
     <p>{{.Summary}}</p>

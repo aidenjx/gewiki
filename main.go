@@ -5,6 +5,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 )
 
@@ -14,15 +15,19 @@ func main() {
 
 	contentDir := os.Getenv("GEWIKI_CONTENT_DIR")
 	if contentDir == "" {
-		contentDir = "content"
+		contentDir = filepath.Join("content", "wikis")
 	}
 
-	articles, err := LoadArticles(contentDir)
+	wikis, err := LoadWikis(contentDir)
 	if err != nil {
 		log.Fatal(err)
 	}
 	if *reindex {
-		log.Printf("Indexed %d Markdown articles from %s", len(articles), contentDir)
+		articles := 0
+		for _, wiki := range wikis {
+			articles += len(wiki.Articles)
+		}
+		log.Printf("Indexed %d wikis and %d Markdown articles from %s", len(wikis), articles, contentDir)
 		return
 	}
 
@@ -33,7 +38,7 @@ func main() {
 	log.Printf("Gewiki listening on %s with content from %s", addr, contentDir)
 	server := &http.Server{
 		Addr:              addr,
-		Handler:           NewServer(articles),
+		Handler:           NewServer(wikis),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}

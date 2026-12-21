@@ -4,21 +4,24 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#111827">
-  <title>{{.Title}} · Gewiki</title>
-  <link rel="stylesheet" href="/static/site.css">
+  <meta name="theme-color" content="#100f18">
+  <title>{{if .Wiki.Name}}{{.Title}} · {{.Wiki.Name}} · Gewiki{{else}}{{.Title}} · Gewiki{{end}}</title>
+  <link rel="stylesheet" href="/static/site.css?v=2">
   <script src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js" defer></script>
 </head>
-<body>
+<body data-theme="{{if .Wiki.Theme}}{{.Wiki.Theme}}{{else}}violet{{end}}">
   <a class="skip-link" href="#main">Saltar al contenido</a>
   <header class="topbar">
-    <a class="brand" href="/" aria-label="Gewiki, inicio"><span class="brand-mark">G</span>gewiki</a>
-    <nav aria-label="Navegación principal"><a href="/">Biblioteca</a><a href="/articulos/guias/empezar">Empezar</a></nav>
+    <a class="brand" href="/" aria-label="Gewiki, mis wikis"><span class="brand-mark">G</span>gewiki</a>
+    <nav aria-label="Navegación principal">
+      <a href="/">Mis wikis</a>
+      {{if .Wiki.Slug}}<a href="{{wikiURL .Wiki.Slug}}">Biblioteca</a>{{end}}
+    </nav>
   </header>
   <main class="shell" id="main">
-    {{if .Article.Slug}}{{template "article-content" .}}{{else}}{{template "index-content" .}}{{end}}
+    {{if .Catalog}}{{template "catalog-content" .}}{{else if .Article.Slug}}{{template "article-content" .}}{{else}}{{template "index-content" .}}{{end}}
   </main>
-  <footer class="footer">Gewiki · Wiki personal de Phasmophobia. No afiliada a Kinetic Games.</footer>
+  <footer class="footer"><span class="footer-mark">G</span><span>Tu colección personal de wikis</span><a href="/">Cambiar de wiki</a></footer>
 </body>
 </html>
 {{end}}
