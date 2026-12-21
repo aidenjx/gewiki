@@ -1,0 +1,6 @@
+/gewiki
+/gewiki.exe
+/dist/
+/tmp/
+.env
+*.log

@@ -1,0 +1,11 @@
+{{define "article"}}{{template "layout" .}}{{end}}
+{{define "article-content"}}
+<article class="article-shell">
+  <a class="back-link" href="/">← Volver a la biblioteca</a>
+  <header class="article-header">
+    <span class="tag">{{.Article.CategoryLabel}}</span>
+    <h1>{{.Article.Title}}</h1>
+  </header>
+  <div class="markdown-body">{{.Article.Body}}</div>
+</article>
+{{end}}

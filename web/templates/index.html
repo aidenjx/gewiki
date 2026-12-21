@@ -1,0 +1,35 @@
+{{define "index"}}{{template "layout" .}}{{end}}
+{{define "index-content"}}
+<section class="hero">
+  <p class="eyebrow">WIKI DE PHASMOPHOBIA</p>
+  <h1>Aprende a investigar<br><span>sin perderte en la oscuridad.</span></h1>
+  <p class="hero-copy">Una guía clara para reconocer pruebas, elegir equipo y distinguir fantasmas. Empieza por el recorrido básico y consulta el diario durante cada contrato.</p>
+  <a class="button button-primary" href="/articulos/guias/empezar">Comenzar la primera investigación <span aria-hidden="true">→</span></a>
+</section>
+<section class="library" aria-labelledby="library-title">
+  <div class="section-heading">
+    <div><p class="eyebrow">BASE DE CONOCIMIENTO</p><h2 id="library-title">Biblioteca</h2></div>
+    <span class="count">{{len .Articles}} artículos</span>
+  </div>
+  <form class="filters" action="/buscar" method="get" hx-get="/buscar" hx-trigger="keyup changed delay:250ms from:input, change" hx-target="#resultados" hx-replace-url="true">
+    <label class="search-field"><span class="sr-only">Buscar en la biblioteca</span><span class="search-icon" aria-hidden="true">⌕</span><input type="search" name="q" value="{{.Query}}" placeholder="Busca un fantasma, prueba u objeto…"></label>
+    <label class="select-field"><span class="sr-only">Filtrar por categoría</span><select name="categoria"><option value="">Todas las categorías</option>{{range .Categories}}<option value="{{.Value}}" {{if eq $.Category .Value}}selected{{end}}>{{.Label}}</option>{{end}}</select></label>
+    <button class="button button-muted" type="submit">Buscar</button>
+  </form>
+  <div id="resultados" aria-live="polite">{{template "cards" .}}</div>
+</section>
+{{end}}
+{{define "cards"}}
+<div class="card-grid">
+  {{range .Articles}}
+  <a class="article-card" href="{{articleURL .}}">
+    <span class="tag">{{.CategoryLabel}}</span>
+    <h3>{{.Title}}</h3>
+    <p>{{.Summary}}</p>
+    <span class="card-arrow" aria-hidden="true">↗</span>
+  </a>
+  {{else}}
+  <div class="empty-state"><span aria-hidden="true">⌕</span><h3>No hay resultados</h3><p>Prueba con otro término o categoría.</p></div>
+  {{end}}
+</div>
+{{end}}
